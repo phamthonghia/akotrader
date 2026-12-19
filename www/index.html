@@ -1,0 +1,955 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Akotrader — OKX Virtual Trading Simulator</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-pink-soft: #fff5f8;
+      --panel-glass: rgba(255, 255, 255, 0.88);
+      --border-pink: rgba(244, 114, 182, 0.25);
+    }
+
+    html, body {
+      height: 100%;
+      margin: 0;
+      padding: 0;
+      font-family: "Inter", system-ui, -apple-system, sans-serif;
+      background:
+        radial-gradient(circle at 12% 8%, rgba(251, 207, 232, 0.65), transparent 42%),
+        radial-gradient(circle at 88% 15%, rgba(244, 114, 182, 0.16), transparent 45%),
+        linear-gradient(180deg, #fff8fb 0%, #fff1f6 100%);
+      color: #1f2937;
+      overflow: hidden;
+    }
+
+    .glass-card {
+      background: var(--panel-glass);
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--border-pink);
+      box-shadow: 0 6px 20px -10px rgba(219, 39, 119, 0.2);
+    }
+
+    .workspace-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 310px;
+      gap: 0.5rem;
+      min-height: 0;
+      flex: 1.15;
+    }
+
+    @media (max-width: 960px) {
+      html, body {
+        overflow: auto;
+        height: auto;
+      }
+      .workspace-grid {
+        grid-template-columns: 1fr;
+        flex: none;
+      }
+    }
+
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+
+    .custom-scroll::-webkit-scrollbar {
+      width: 5px;
+      height: 5px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: rgba(236, 72, 153, 0.32);
+      border-radius: 999px;
+    }
+  </style>
+</head>
+<body class="flex flex-col h-screen p-1.5 gap-1.5 select-none">
+  <!-- 1. TOP HEADER -->
+  <header class="glass-card rounded-xl px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-2 shrink-0">
+    <div class="flex items-center gap-2">
+      <div class="flex items-center gap-1.5">
+        <span class="w-2.5 h-2.5 rounded-full bg-pink-600 shadow-sm"></span>
+        <span class="text-xs font-extrabold tracking-tight text-pink-700">Akotrader</span>
+      </div>
+      <div id="pair-buttons" class="flex items-center gap-1"></div>
+    </div>
+
+    <div class="flex items-center gap-2 text-[10px] tabular-nums">
+      <div class="px-2 py-0.5 rounded-md bg-pink-50 border border-pink-200 font-semibold text-gray-700">
+        Ví USDT: <span id="wallet-usdt" class="font-extrabold text-pink-700">10,000.00</span>
+      </div>
+      <div class="px-2 py-0.5 rounded-md bg-white border border-pink-100 font-semibold text-gray-700">
+        PnL hôm nay: <span id="daily-pnl" class="font-extrabold text-emerald-600">+0.00</span>
+      </div>
+      <span id="live-clock" class="font-bold text-pink-600 hidden sm:inline">--:--:--</span>
+      <button id="btn-top-bot-toggle" type="button" class="px-2 py-1 rounded-lg text-[10px] font-extrabold bg-emerald-600 hover:bg-emerald-700 text-white transition cursor-pointer shadow-sm">
+        Bot: OFF
+      </button>
+      <button id="btn-run-tests" type="button" class="px-2 py-1 rounded-lg text-[10px] font-extrabold bg-pink-600 hover:bg-pink-700 text-white transition cursor-pointer shadow-sm">
+        Test Bot
+      </button>
+    </div>
+  </header>
+
+  <!-- 2. TICKER & TIMEFRAME BAR -->
+  <section class="glass-card rounded-xl px-2.5 py-1 flex flex-wrap items-center justify-between gap-2 shrink-0 text-[10px] tabular-nums">
+    <div class="flex items-center gap-3">
+      <div class="flex items-baseline gap-1.5">
+        <span id="ticker-symbol" class="font-extrabold text-gray-900 text-xs">BTC/USDT</span>
+        <span id="ticker-price" class="font-extrabold text-pink-600 text-xs">0.00</span>
+        <span id="ticker-change" class="font-bold text-emerald-600">+0.00%</span>
+      </div>
+      <span id="api-status" class="px-1.5 py-0.5 rounded bg-pink-100 text-pink-700 font-bold text-[9px]">OKX LIVE</span>
+    </div>
+    <div id="tf-buttons" class="flex items-center gap-1"></div>
+  </section>
+
+  <!-- 3. MAIN 2-COLUMN 100VH WORKSPACE -->
+  <main class="flex-1 min-h-0 flex flex-col gap-1.5 overflow-hidden">
+    <div class="workspace-grid flex-1 min-h-0 overflow-hidden">
+      <!-- LEFT COLUMN: CHART -->
+      <section class="flex flex-col min-h-0 h-full overflow-hidden">
+        <!-- Chart Box -->
+        <div class="glass-card rounded-xl p-2 flex flex-col flex-1 min-h-[150px] relative">
+          <div class="flex items-center justify-between text-[9px] font-bold text-gray-500 mb-1 px-1">
+            <div class="flex items-center gap-2">
+              <span class="text-pink-700 font-extrabold">MA7</span>
+              <span class="text-amber-600 font-extrabold">MA25</span>
+              <span id="chart-ohlc" class="text-gray-600 tabular-nums">O: - H: - L: - C: -</span>
+            </div>
+            <span id="chart-tf-label" class="text-pink-600">15m</span>
+          </div>
+          <div class="relative flex-1 min-h-0">
+            <canvas id="price-chart" class="w-full h-full block rounded-lg"></canvas>
+          </div>
+        </div>
+      </section>
+
+      <!-- RIGHT COLUMN: HEDGE BOT + MANUAL ORDER + ASSETS -->
+      <section class="flex flex-col gap-1.5 min-h-0 h-full overflow-y-auto custom-scroll pr-0.5">
+        <!-- Hedge Bot Panel -->
+        <div class="glass-card rounded-xl p-2 shrink-0">
+          <div class="flex items-center justify-between mb-1.5">
+            <span class="text-[10px] font-extrabold text-emerald-700">Hedge Bot (Long / Short)</span>
+            <button id="btn-bot-toggle" type="button" class="px-2 py-0.5 rounded-md text-[9px] font-extrabold bg-emerald-600 text-white cursor-pointer">
+              Bật Bot
+            </button>
+          </div>
+          <div class="grid grid-cols-3 gap-1.5 text-[9px] mb-1.5">
+            <label class="flex flex-col gap-0.5 font-bold text-gray-600">
+              Vốn (USDT)
+              <input id="bot-margin" type="number" value="250" min="10" step="10" class="px-1.5 py-1 rounded border border-pink-200 bg-white font-bold text-gray-900 tabular-nums" />
+            </label>
+            <label class="flex flex-col gap-0.5 font-bold text-gray-600">
+              Cắt lỗ (%)
+              <input id="bot-sl" type="number" value="2.5" min="0.2" step="0.1" class="px-1.5 py-1 rounded border border-pink-200 bg-white font-bold text-gray-900 tabular-nums" />
+            </label>
+            <label class="flex flex-col gap-0.5 font-bold text-gray-600">
+              Chốt lời (%)
+              <input id="bot-tp" type="number" value="4.0" min="0.2" step="0.1" class="px-1.5 py-1 rounded border border-pink-200 bg-white font-bold text-gray-900 tabular-nums" />
+            </label>
+          </div>
+          <div id="bot-log" class="h-16 overflow-y-auto custom-scroll rounded-lg bg-pink-50/80 border border-pink-100 p-1.5 text-[9px] font-mono text-gray-700 space-y-0.5"></div>
+        </div>
+
+        <!-- Manual Order Panel -->
+        <div class="glass-card rounded-xl p-2 shrink-0">
+          <div class="flex items-center justify-between mb-1.5">
+            <span class="text-[10px] font-extrabold text-pink-800">Đặt lệnh thủ công</span>
+            <span class="text-[9px] font-bold text-gray-500">Phí 0.05%</span>
+          </div>
+          <div class="grid grid-cols-2 gap-1.5 mb-1.5 text-[9px]">
+            <label class="flex flex-col gap-0.5 font-bold text-gray-600">
+              Ký quỹ (USDT)
+              <input id="order-margin" type="number" value="500" min="10" step="10" class="px-1.5 py-1 rounded border border-pink-200 bg-white font-bold text-gray-900 tabular-nums" />
+            </label>
+            <label class="flex flex-col gap-0.5 font-bold text-gray-600">
+              Đòn bẩy (x)
+              <input id="order-leverage" type="number" value="10" min="1" max="100" step="1" class="px-1.5 py-1 rounded border border-pink-200 bg-white font-bold text-gray-900 tabular-nums" />
+            </label>
+          </div>
+          <div class="grid grid-cols-2 gap-1.5">
+            <button id="btn-open-long" type="button" class="py-1.5 rounded-lg text-[10px] font-extrabold bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer shadow-sm">
+              Mở Long
+            </button>
+            <button id="btn-open-short" type="button" class="py-1.5 rounded-lg text-[10px] font-extrabold bg-rose-600 hover:bg-rose-700 text-white cursor-pointer shadow-sm">
+              Mở Short
+            </button>
+          </div>
+        </div>
+
+        <!-- Assets Summary -->
+        <div class="glass-card rounded-xl p-2 flex-1 min-h-[110px] flex flex-col">
+          <div class="flex items-center justify-between mb-1">
+            <span class="text-[10px] font-extrabold text-pink-800">Danh mục tài sản</span>
+            <button id="btn-reset-sim" type="button" class="text-[9px] font-bold text-rose-600 hover:underline cursor-pointer">
+              Reset ví
+            </button>
+          </div>
+          <div id="assets-list" class="space-y-1 text-[9.5px] tabular-nums overflow-y-auto custom-scroll flex-1"></div>
+        </div>
+      </section>
+    </div>
+
+    <!-- DEDICATED LARGE OPEN POSITIONS PANEL -->
+    <section class="glass-card rounded-xl p-2.5 flex flex-col h-[265px] max-h-[44vh] shrink-0 overflow-hidden relative z-10">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-1.5 shrink-0">
+        <div class="flex items-center gap-3">
+          <span class="text-xs font-extrabold text-pink-800">Vị thế đang mở (<span id="pos-count">0</span>)</span>
+          <span class="text-[10.5px] font-bold text-gray-600 tabular-nums">Ký quỹ: <span id="pos-margin-total" class="text-pink-700 font-extrabold">0.00</span></span>
+          <span class="text-[10.5px] font-bold text-gray-600 tabular-nums">Tổng PnL nổi: <span id="pos-unrealized-pnl" class="text-emerald-600 font-extrabold">+0.00</span></span>
+        </div>
+        <div class="flex items-center gap-2">
+          <span id="toast-msg" class="text-[10px] font-bold text-pink-600 truncate max-w-[260px]"></span>
+          <button id="btn-close-all-pos" type="button" class="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-extrabold text-[10px] cursor-pointer shadow-sm">
+            Đóng tất cả
+          </button>
+        </div>
+      </div>
+      <div class="flex-1 min-h-0 overflow-auto custom-scroll rounded-lg border border-pink-100 bg-white/75">
+        <table class="w-full text-[9.5px] tabular-nums border-collapse">
+          <thead class="sticky top-0 bg-pink-100/95 text-pink-900 font-extrabold border-b border-pink-200">
+            <tr>
+              <th class="py-1 px-2 text-left">Đóng</th>
+              <th class="py-1 px-2 text-left">Nguồn & PnL / ROE</th>
+              <th class="py-1 px-2 text-left">Cặp</th>
+              <th class="py-1 px-2 text-left">Hướng</th>
+              <th class="py-1 px-2 text-right">Khối lượng</th>
+              <th class="py-1 px-2 text-right">Vào</th>
+              <th class="py-1 px-2 text-right">Giá hiện tại</th>
+            </tr>
+          </thead>
+          <tbody id="positions-body" class="divide-y divide-pink-100"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (() => {
+      const STORAGE_KEY = "okx_sim_v2_pink_state";
+      const INITIAL_USDT = 10000;
+      const FEE_RATE = 0.0005;
+
+      const PAIRS = [
+        { symbol: "BTC/USDT", base: "BTC", instId: "BTC-USDT-SWAP", fallbackInst: "BTC-USDT", basePrice: 96500, step: 140 },
+        { symbol: "ETH/USDT", base: "ETH", instId: "ETH-USDT-SWAP", fallbackInst: "ETH-USDT", basePrice: 3420, step: 12 },
+        { symbol: "SOL/USDT", base: "SOL", instId: "SOL-USDT-SWAP", fallbackInst: "SOL-USDT", basePrice: 215, step: 1.8 },
+        { symbol: "XAU/USDT", base: "XAU", instId: "XAU-USDT-SWAP", fallbackInst: "PAXG-USDT", basePrice: 2680, step: 6.5 }
+      ];
+
+      const TIMEFRAMES = [
+        { key: "1m", label: "1m", okxBar: "1m", ms: 60_000, vol: 0.0018 },
+        { key: "5m", label: "5m", okxBar: "5m", ms: 300_000, vol: 0.0032 },
+        { key: "15m", label: "15m", okxBar: "15m", ms: 900_000, vol: 0.005 },
+        { key: "1H", label: "1H", okxBar: "1H", ms: 3_600_000, vol: 0.009 },
+        { key: "1W", label: "1W", okxBar: "1W", ms: 604_800_000, vol: 0.022 },
+        { key: "1M", label: "1M", okxBar: "1M", ms: 2_592_000_000, vol: 0.045 },
+        { key: "1Y", label: "1Y", okxBar: "1Y", ms: 31_536_000_000, vol: 0.12 }
+      ];
+
+      const state = {
+        activePair: "BTC/USDT",
+        activeTf: "15m",
+        usdtBalance: INITIAL_USDT,
+        dailyPnl: 0,
+        botEnabled: false,
+        botCooldown: 0,
+        positions: [],
+        candles: {},
+        markets: {},
+        botLogs: [],
+        hoverIndex: null
+      };
+
+      function logBot(msg) {
+        const time = new Date().toLocaleTimeString("vi-VN", { hour12: false });
+        state.botLogs.unshift(`[${time}] ${msg}`);
+        if (state.botLogs.length > 40) state.botLogs.length = 40;
+        const logEl = document.getElementById("bot-log");
+        if (logEl) {
+          logEl.innerHTML = state.botLogs.map((line) => `<div>${escapeHtml(line)}</div>`).join("");
+        }
+      }
+
+      function showToast(msg) {
+        const el = document.getElementById("toast-msg");
+        if (el) el.textContent = msg;
+      }
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;");
+      }
+
+      function formatPrice(price) {
+        const n = Number(price) || 0;
+        if (n >= 1000) return n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        if (n >= 10) return n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 3 });
+        return n.toLocaleString("en-US", { minimumFractionDigits: 4, maximumFractionDigits: 4 });
+      }
+
+      function generateFallbackCandles(pair, tf) {
+        const list = [];
+        let lastClose = pair.basePrice;
+        const now = Date.now();
+        for (let i = 79; i >= 0; i--) {
+          const ts = now - i * tf.ms;
+          const drift = (Math.random() - 0.49) * tf.vol * lastClose;
+          const open = lastClose;
+          const close = Math.max(0.01, open + drift);
+          const high = Math.max(open, close) * (1 + Math.random() * tf.vol * 0.6);
+          const low = Math.min(open, close) * (1 - Math.random() * tf.vol * 0.6);
+          list.push({ ts, open, high, low, close });
+          lastClose = close;
+        }
+        return list;
+      }
+
+      function initMarkets() {
+        for (const pair of PAIRS) {
+          const tfMap = {};
+          for (const tf of TIMEFRAMES) {
+            tfMap[tf.key] = generateFallbackCandles(pair, tf);
+          }
+          state.candles[pair.symbol] = tfMap;
+          const latest = tfMap["15m"][tfMap["15m"].length - 1];
+          const first = tfMap["15m"][0];
+          state.markets[pair.symbol] = {
+            price: latest.close,
+            changePct: ((latest.close - first.open) / first.open) * 100
+          };
+        }
+      }
+
+      function loadSaved() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return;
+          const saved = JSON.parse(raw);
+          if (typeof saved.usdtBalance === "number" && Number.isFinite(saved.usdtBalance)) {
+            state.usdtBalance = saved.usdtBalance;
+          }
+          if (typeof saved.dailyPnl === "number" && Number.isFinite(saved.dailyPnl)) {
+            state.dailyPnl = saved.dailyPnl;
+          }
+          if (Array.isArray(saved.positions)) {
+            state.positions = saved.positions;
+          }
+          if (saved.activePair && PAIRS.some((p) => p.symbol === saved.activePair)) {
+            state.activePair = saved.activePair;
+          }
+          if (saved.activeTf && TIMEFRAMES.some((t) => t.key === saved.activeTf)) {
+            state.activeTf = saved.activeTf;
+          }
+        } catch (err) {
+          logBot("Lỗi đọc localStorage, dùng mặc định.");
+        }
+      }
+
+      function saveState() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify({
+            usdtBalance: state.usdtBalance,
+            dailyPnl: state.dailyPnl,
+            positions: state.positions,
+            activePair: state.activePair,
+            activeTf: state.activeTf
+          }));
+        } catch (_) {}
+      }
+
+      async function fetchOkxCandles(pair, tf) {
+        const instIds = [pair.instId, pair.fallbackInst].filter(Boolean);
+        for (const instId of instIds) {
+          try {
+            const url = `https://www.okx.com/api/v5/market/candles?instId=${encodeURIComponent(instId)}&bar=${encodeURIComponent(tf.okxBar)}&limit=80`;
+            const res = await fetch(url, { cache: "no-store" });
+            if (!res.ok) continue;
+            const json = await res.json();
+            if (json && json.code === "0" && Array.isArray(json.data) && json.data.length > 0) {
+              const parsed = json.data
+                .slice()
+                .reverse()
+                .map((row) => ({
+                  ts: Number(row[0]),
+                  open: Number(row[1]),
+                  high: Number(row[2]),
+                  low: Number(row[3]),
+                  close: Number(row[4])
+                }))
+                .filter((c) => Number.isFinite(c.close) && c.close > 0);
+              if (parsed.length > 0) {
+                state.candles[pair.symbol][tf.key] = parsed;
+                const last = parsed[parsed.length - 1];
+                const first = parsed[0];
+                state.markets[pair.symbol] = {
+                  price: last.close,
+                  changePct: ((last.close - first.open) / first.open) * 100
+                };
+                return true;
+              }
+            }
+          } catch (_) {}
+        }
+        return false;
+      }
+
+      async function syncLiveData() {
+        const pair = PAIRS.find((p) => p.symbol === state.activePair) || PAIRS[0];
+        const tf = TIMEFRAMES.find((t) => t.key === state.activeTf) || TIMEFRAMES[2];
+        const ok = await fetchOkxCandles(pair, tf);
+        const statusEl = document.getElementById("api-status");
+        if (statusEl) {
+          statusEl.textContent = ok ? "OKX LIVE" : "SIM MODE";
+          statusEl.className = ok
+            ? "px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 font-bold text-[9px]"
+            : "px-1.5 py-0.5 rounded bg-pink-100 text-pink-700 font-bold text-[9px]";
+        }
+        if (!ok) {
+          stepSimulatedPrices();
+        }
+        runBotTick();
+        safeRenderAll();
+      }
+
+      function stepSimulatedPrices() {
+        for (const pair of PAIRS) {
+          const tfObj = TIMEFRAMES.find((t) => t.key === state.activeTf) || TIMEFRAMES[2];
+          const series = state.candles[pair.symbol]?.[state.activeTf];
+          if (!series || !series.length) continue;
+          const last = series[series.length - 1];
+          const nextClose = Math.max(0.01, last.close * (1 + (Math.random() - 0.495) * tfObj.vol * 0.35));
+          last.close = nextClose;
+          last.high = Math.max(last.high, nextClose);
+          last.low = Math.min(last.low, nextClose);
+          const first = series[0];
+          state.markets[pair.symbol] = {
+            price: nextClose,
+            changePct: ((nextClose - first.open) / first.open) * 100
+          };
+        }
+      }
+
+      function openPosition(symbol, side, margin, leverage, isBot = false) {
+        const market = state.markets[symbol];
+        if (!market || !market.price) return false;
+        const safeMargin = Math.max(10, Number(margin) || 0);
+        const safeLev = Math.min(100, Math.max(1, Number(leverage) || 1));
+        const fee = safeMargin * safeLev * FEE_RATE;
+        if (state.usdtBalance < safeMargin + fee) {
+          if (!isBot) showToast("Không đủ số dư USDT (bao gồm phí).");
+          return false;
+        }
+        state.usdtBalance -= (safeMargin + fee);
+        state.positions.push({
+          id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          symbol,
+          side,
+          margin: safeMargin,
+          leverage: safeLev,
+          entryPrice: market.price,
+          isBot
+        });
+        saveState();
+        showToast(`${isBot ? "BOT" : "Lệnh"} mở ${side.toUpperCase()} ${symbol}`);
+        return true;
+      }
+
+      function calcPositionPnl(pos) {
+        const curPrice = state.markets[pos.symbol]?.price || pos.entryPrice;
+        const diffRatio = pos.side === "long"
+          ? (curPrice - pos.entryPrice) / pos.entryPrice
+          : (pos.entryPrice - curPrice) / pos.entryPrice;
+        const pnl = pos.margin * pos.leverage * diffRatio;
+        const roe = (pnl / Math.max(1, pos.margin)) * 100;
+        return { curPrice, pnl, roe };
+      }
+
+      function closePosition(id, reason = "Đóng tay") {
+        const idx = state.positions.findIndex((p) => p.id === id);
+        if (idx === -1) return;
+        const pos = state.positions[idx];
+        const { pnl } = calcPositionPnl(pos);
+        const fee = pos.margin * pos.leverage * FEE_RATE;
+        const returned = Math.max(0, pos.margin + pnl - fee);
+        state.usdtBalance += returned;
+        state.dailyPnl += (pnl - fee);
+        state.positions.splice(idx, 1);
+        saveState();
+        logBot(`${reason}: ${pos.side.toUpperCase()} ${pos.symbol} PnL ${pnl >= 0 ? "+" : ""}${pnl.toFixed(2)}`);
+        showToast(`Đã đóng ${pos.symbol} (${pnl >= 0 ? "+" : ""}${pnl.toFixed(2)} USDT)`);
+        safeRenderAll();
+      }
+
+      function runBotTick() {
+        if (!state.botEnabled) return;
+        const slPct = Math.max(0.2, Number(document.getElementById("bot-sl")?.value) || 2.5);
+        const tpPct = Math.max(0.2, Number(document.getElementById("bot-tp")?.value) || 4.0);
+        const margin = Math.max(10, Number(document.getElementById("bot-margin")?.value) || 250);
+
+        for (const pos of state.positions.slice()) {
+          if (!pos.isBot) continue;
+          const { roe } = calcPositionPnl(pos);
+          if (roe <= -slPct) closePosition(pos.id, "Bot Cắt lỗ");
+          else if (roe >= tpPct) closePosition(pos.id, "Bot Chốt lời");
+        }
+
+        if (state.botCooldown > 0) {
+          state.botCooldown -= 1;
+          return;
+        }
+
+        const hasPairBot = state.positions.some((p) => p.isBot && p.symbol === state.activePair);
+        if (!hasPairBot) {
+          const openedLong = openPosition(state.activePair, "long", margin, 10, true);
+          const openedShort = openPosition(state.activePair, "short", margin, 10, true);
+          if (openedLong || openedShort) {
+            logBot(`Mở cặp Hedge ${state.activePair} (${margin} USDT x10)`);
+            state.botCooldown = 6;
+          }
+        }
+      }
+
+      function renderPairAndTfButtons() {
+        const pairBox = document.getElementById("pair-buttons");
+        if (pairBox) {
+          pairBox.innerHTML = PAIRS.map((p) => {
+            const active = p.symbol === state.activePair;
+            return `<button type="button" data-pair="${p.symbol}" class="pair-btn px-2 py-0.5 rounded-md text-[10px] transition cursor-pointer ${
+              active
+                ? "bg-pink-600 text-white font-extrabold shadow-sm"
+                : "bg-pink-50 text-pink-800 font-semibold hover:bg-pink-100"
+            }">${p.base}</button>`;
+          }).join("");
+        }
+
+        const tfBox = document.getElementById("tf-buttons");
+        if (tfBox) {
+          tfBox.innerHTML = TIMEFRAMES.map((t) => {
+            const active = t.key === state.activeTf;
+            return `<button type="button" data-tf="${t.key}" class="tf-btn px-1.5 py-0.5 rounded text-[9.5px] transition cursor-pointer ${
+              active
+                ? "bg-pink-600 text-white font-extrabold shadow-sm"
+                : "bg-white/70 text-gray-600 font-semibold hover:bg-pink-50"
+            }">${t.label}</button>`;
+          }).join("");
+        }
+      }
+
+      function renderHeaderAndTicker() {
+        const market = state.markets[state.activePair] || { price: 0, changePct: 0 };
+        const walletEl = document.getElementById("wallet-usdt");
+        if (walletEl) walletEl.textContent = formatPrice(state.usdtBalance);
+
+        const dailyEl = document.getElementById("daily-pnl");
+        if (dailyEl) {
+          dailyEl.textContent = `${state.dailyPnl >= 0 ? "+" : ""}${state.dailyPnl.toFixed(2)}`;
+          dailyEl.className = `font-extrabold ${state.dailyPnl >= 0 ? "text-emerald-600" : "text-rose-600"}`;
+        }
+
+        const symEl = document.getElementById("ticker-symbol");
+        if (symEl) symEl.textContent = state.activePair;
+
+        const priceEl = document.getElementById("ticker-price");
+        if (priceEl) priceEl.textContent = formatPrice(market.price);
+
+        const chgEl = document.getElementById("ticker-change");
+        if (chgEl) {
+          const pct = Number(market.changePct) || 0;
+          chgEl.textContent = `${pct >= 0 ? "+" : ""}${pct.toFixed(2)}%`;
+          chgEl.className = `font-bold ${pct >= 0 ? "text-emerald-600" : "text-rose-600"}`;
+        }
+
+        const tfLabel = document.getElementById("chart-tf-label");
+        if (tfLabel) tfLabel.textContent = state.activeTf;
+
+        syncBotToggleButtons();
+      }
+
+      function syncBotToggleButtons() {
+        const topBotBtn = document.getElementById("btn-top-bot-toggle");
+        const botBtn = document.getElementById("btn-bot-toggle");
+        if (topBotBtn) {
+          topBotBtn.textContent = state.botEnabled ? "Bot: ON" : "Bot: OFF";
+          topBotBtn.className = `px-2 py-1 rounded-lg text-[10px] font-extrabold text-white transition cursor-pointer shadow-sm ${
+            state.botEnabled ? "bg-emerald-600 hover:bg-emerald-700" : "bg-gray-500 hover:bg-gray-600"
+          }`;
+        }
+        if (botBtn) {
+          botBtn.textContent = state.botEnabled ? "Tắt Bot" : "Bật Bot";
+          botBtn.className = `px-2 py-0.5 rounded-md text-[9px] font-extrabold text-white cursor-pointer ${
+            state.botEnabled ? "bg-rose-600 hover:bg-rose-700" : "bg-emerald-600 hover:bg-emerald-700"
+          }`;
+        }
+      }
+
+      function renderPositions() {
+        const tbody = document.getElementById("positions-body");
+        const countEl = document.getElementById("pos-count");
+        const marginEl = document.getElementById("pos-margin-total");
+        const pnlEl = document.getElementById("pos-unrealized-pnl");
+        const positions = Array.isArray(state.positions) ? state.positions : [];
+
+        if (countEl) countEl.textContent = String(positions.length);
+        if (marginEl) {
+          const totalMargin = positions.reduce((acc, p) => acc + (Number(p.margin) || 0), 0);
+          marginEl.textContent = formatPrice(totalMargin);
+        }
+        if (pnlEl) {
+          const totalPnl = positions.reduce((acc, p) => acc + calcPositionPnl(p).pnl, 0);
+          pnlEl.textContent = `${totalPnl >= 0 ? "+" : ""}${totalPnl.toFixed(2)}`;
+          pnlEl.className = `font-extrabold ${totalPnl >= 0 ? "text-emerald-600" : "text-rose-600"}`;
+        }
+        if (!tbody) return;
+
+        if (!positions.length) {
+          tbody.innerHTML = `<tr><td colspan="7" class="py-6 text-center text-gray-400 font-semibold text-xs">Chưa có vị thế đang mở — bấm Mở Long/Short hoặc Bật Bot</td></tr>`;
+          return;
+        }
+
+        tbody.innerHTML = state.positions.map((pos) => {
+          const { curPrice, pnl, roe } = calcPositionPnl(pos);
+          const pnlColor = pnl >= 0 ? "text-emerald-600" : "text-rose-600";
+          const sourceBadge = pos.isBot
+            ? `<span class="inline-flex items-center gap-1.5 font-extrabold"><span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 text-[9.5px]">BOT</span><span class="${pnlColor}">${pnl >= 0 ? "+" : ""}${pnl.toFixed(2)} (${roe >= 0 ? "+" : ""}${roe.toFixed(1)}%)</span></span>`
+            : `<span class="inline-flex items-center gap-1.5 font-bold"><span class="px-1.5 py-0.5 rounded bg-pink-100 text-pink-700 text-[9.5px]">MAN</span><span class="${pnlColor}">${pnl >= 0 ? "+" : ""}${pnl.toFixed(2)} (${roe >= 0 ? "+" : ""}${roe.toFixed(1)}%)</span></span>`;
+
+          return `
+            <tr class="hover:bg-pink-50/80">
+              <td class="py-1 px-2">
+                <button type="button" data-close-id="${pos.id}" class="close-pos-btn px-2 py-0.5 rounded bg-rose-600 hover:bg-rose-700 text-white font-extrabold text-[9px] cursor-pointer shadow-sm">
+                  Đóng
+                </button>
+              </td>
+              <td class="py-1 px-2 whitespace-nowrap">${sourceBadge}</td>
+              <td class="py-1 px-2 font-bold text-gray-800">${pos.symbol}</td>
+              <td class="py-1 px-2 font-extrabold ${pos.side === "long" ? "text-emerald-600" : "text-rose-600"}">${pos.side.toUpperCase()}</td>
+              <td class="py-1 px-2 text-right text-gray-700">${pos.margin.toFixed(0)} ×${pos.leverage}</td>
+              <td class="py-1 px-2 text-right text-gray-600">${formatPrice(pos.entryPrice)}</td>
+              <td class="py-1 px-2 text-right font-bold text-gray-900">${formatPrice(curPrice)}</td>
+            </tr>
+          `;
+        }).join("");
+      }
+
+      function renderAssets() {
+        const list = document.getElementById("assets-list");
+        if (!list) return;
+        const rows = [
+          `<div class="flex justify-between items-center px-2 py-1 rounded-lg bg-pink-50/80 font-bold">
+            <span class="text-pink-900">USDT (Khả dụng)</span>
+            <span class="text-gray-900">${formatPrice(state.usdtBalance)}</span>
+          </div>`
+        ];
+        for (const p of PAIRS) {
+          const price = state.markets[p.symbol]?.price || p.basePrice;
+          rows.push(`
+            <div class="flex justify-between items-center px-2 py-1 rounded-lg bg-white/70 border border-pink-100">
+              <span class="font-bold text-gray-700">${p.base}/USDT</span>
+              <span class="font-extrabold text-pink-700">${formatPrice(price)}</span>
+            </div>
+          `);
+        }
+        list.innerHTML = rows.join("");
+      }
+
+      function computeMA(candles, period) {
+        return candles.map((_, idx) => {
+          if (idx + 1 < period) return null;
+          let sum = 0;
+          for (let j = idx - period + 1; j <= idx; j++) sum += candles[j].close;
+          return sum / period;
+        });
+      }
+
+      function renderChart() {
+        const canvas = document.getElementById("price-chart");
+        if (!canvas) return;
+        const parent = canvas.parentElement;
+        const width = Math.max(120, parent ? parent.clientWidth : 600);
+        const height = Math.max(120, parent ? parent.clientHeight : 260);
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+        if (canvas.width !== Math.floor(width * dpr) || canvas.height !== Math.floor(height * dpr)) {
+          canvas.width = Math.floor(width * dpr);
+          canvas.height = Math.floor(height * dpr);
+        }
+
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return;
+        ctx.save();
+        ctx.scale(dpr, dpr);
+        ctx.clearRect(0, 0, width, height);
+
+        const candles = state.candles[state.activePair]?.[state.activeTf] || [];
+        if (!candles.length) {
+          ctx.restore();
+          return;
+        }
+
+        const padL = 8;
+        const padR = 54;
+        const padT = 10;
+        const padB = 18;
+        const plotW = Math.max(20, width - padL - padR);
+        const plotH = Math.max(20, height - padT - padB);
+
+        let minP = Infinity;
+        let maxP = -Infinity;
+        for (const c of candles) {
+          if (c.low < minP) minP = c.low;
+          if (c.high > maxP) maxP = c.high;
+        }
+        const span = Math.max(1e-6, maxP - minP);
+        const toY = (v) => padT + (1 - (v - minP) / span) * plotH;
+
+        // Grid lines
+        ctx.strokeStyle = "rgba(244, 114, 182, 0.16)";
+        ctx.lineWidth = 1;
+        for (let i = 0; i <= 4; i++) {
+          const y = padT + (i / 4) * plotH;
+          ctx.beginPath();
+          ctx.moveTo(padL, y);
+          ctx.lineTo(width - padR, y);
+          ctx.stroke();
+
+          const val = maxP - (i / 4) * span;
+          ctx.fillStyle = "#9d174d";
+          ctx.font = "600 9px Inter, sans-serif";
+          ctx.fillText(formatPrice(val), width - padR + 4, y + 3);
+        }
+
+        const stepX = plotW / candles.length;
+        const candleW = Math.max(2, Math.min(9, stepX * 0.65));
+
+        // Candles
+        candles.forEach((c, i) => {
+          const x = padL + i * stepX + stepX * 0.5;
+          const isUp = c.close >= c.open;
+          const color = isUp ? "#10b981" : "#f43f5e";
+
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(x, toY(c.high));
+          ctx.lineTo(x, toY(c.low));
+          ctx.stroke();
+
+          const top = Math.min(toY(c.open), toY(c.close));
+          const h = Math.max(1.5, Math.abs(toY(c.close) - toY(c.open)));
+          ctx.fillStyle = color;
+          ctx.fillRect(x - candleW * 0.5, top, candleW, h);
+        });
+
+        // MA7 & MA25
+        const drawMA = (period, stroke) => {
+          const vals = computeMA(candles, period);
+          ctx.strokeStyle = stroke;
+          ctx.lineWidth = 1.3;
+          ctx.beginPath();
+          let started = false;
+          vals.forEach((v, i) => {
+            if (v == null) return;
+            const x = padL + i * stepX + stepX * 0.5;
+            const y = toY(v);
+            if (!started) {
+              ctx.moveTo(x, y);
+              started = true;
+            } else {
+              ctx.lineTo(x, y);
+            }
+          });
+          ctx.stroke();
+        };
+        drawMA(7, "#db2777");
+        drawMA(25, "#d97706");
+
+        // Crosshair & OHLC readout
+        const idx = state.hoverIndex != null ? Math.min(candles.length - 1, Math.max(0, state.hoverIndex)) : candles.length - 1;
+        const activeC = candles[idx];
+        const ohlcEl = document.getElementById("chart-ohlc");
+        if (ohlcEl && activeC) {
+          ohlcEl.textContent = `O: ${formatPrice(activeC.open)} H: ${formatPrice(activeC.high)} L: ${formatPrice(activeC.low)} C: ${formatPrice(activeC.close)}`;
+        }
+        if (state.hoverIndex != null && activeC) {
+          const cx = padL + idx * stepX + stepX * 0.5;
+          const cy = toY(activeC.close);
+          ctx.strokeStyle = "rgba(219, 39, 119, 0.45)";
+          ctx.setLineDash([3, 3]);
+          ctx.beginPath();
+          ctx.moveTo(cx, padT);
+          ctx.lineTo(cx, height - padB);
+          ctx.moveTo(padL, cy);
+          ctx.lineTo(width - padR, cy);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+
+        ctx.restore();
+      }
+
+      function safeRenderAll() {
+        try {
+          renderPairAndTfButtons();
+          renderHeaderAndTicker();
+          renderPositions();
+          renderAssets();
+          renderChart();
+        } catch (err) {
+          logBot(`Render lỗi: ${err.message || err}`);
+        }
+      }
+
+      // Luôn khôi phục cấu trúc lưới chuẩn khi khởi tạo để tránh trạng thái phá bố cục bị lưu hoặc kẹt
+      function restoreCleanLayout() {
+        const main = document.querySelector("main");
+        if (!main) return;
+        main.style.display = "";
+        main.style.overflow = "";
+        main.querySelectorAll("section, canvas, table").forEach((el) => {
+          el.style.transform = "";
+          el.style.zIndex = "";
+          el.style.borderStyle = "";
+          el.style.borderColor = "";
+          el.style.backgroundColor = "";
+        });
+      }
+
+      function bindEvents() {
+        document.getElementById("pair-buttons")?.addEventListener("click", (e) => {
+          const btn = e.target.closest("[data-pair]");
+          if (!btn) return;
+          state.activePair = btn.dataset.pair;
+          saveState();
+          safeRenderAll();
+          syncLiveData();
+        });
+
+        document.getElementById("tf-buttons")?.addEventListener("click", (e) => {
+          const btn = e.target.closest("[data-tf]");
+          if (!btn) return;
+          state.activeTf = btn.dataset.tf;
+          saveState();
+          safeRenderAll();
+          syncLiveData();
+        });
+
+        const toggleBot = () => {
+          state.botEnabled = !state.botEnabled;
+          syncBotToggleButtons();
+          logBot(state.botEnabled ? "Đã bật Hedge Bot." : "Đã tắt Hedge Bot.");
+          if (state.botEnabled) {
+            // Chạy tick Bot bất đồng bộ trên frame kế tiếp để nút đổi màu ngay lập tức
+            requestAnimationFrame(() => {
+              runBotTick();
+              renderPositions();
+              renderHeaderAndTicker();
+            });
+          }
+        };
+        document.getElementById("btn-top-bot-toggle")?.addEventListener("click", toggleBot);
+        document.getElementById("btn-bot-toggle")?.addEventListener("click", toggleBot);
+
+        document.getElementById("btn-open-long")?.addEventListener("click", () => {
+          const margin = Number(document.getElementById("order-margin")?.value) || 100;
+          const lev = Number(document.getElementById("order-leverage")?.value) || 10;
+          openPosition(state.activePair, "long", margin, lev, false);
+          safeRenderAll();
+        });
+
+        document.getElementById("btn-open-short")?.addEventListener("click", () => {
+          const margin = Number(document.getElementById("order-margin")?.value) || 100;
+          const lev = Number(document.getElementById("order-leverage")?.value) || 10;
+          openPosition(state.activePair, "short", margin, lev, false);
+          safeRenderAll();
+        });
+
+        document.getElementById("positions-body")?.addEventListener("click", (e) => {
+          const btn = e.target.closest("[data-close-id]");
+          if (!btn) return;
+          closePosition(btn.dataset.closeId, "Đóng tay");
+        });
+
+        document.getElementById("btn-close-all-pos")?.addEventListener("click", () => {
+          if (!state.positions.length) return;
+          const ids = state.positions.map((p) => p.id);
+          ids.forEach((id) => closePosition(id, "Đóng tất cả"));
+        });
+
+        document.getElementById("btn-reset-sim")?.addEventListener("click", () => {
+          state.usdtBalance = INITIAL_USDT;
+          state.dailyPnl = 0;
+          state.positions = [];
+          state.botCooldown = 0;
+          saveState();
+          logBot("Đã reset ví về 10,000.00 USDT và xóa toàn bộ vị thế.");
+          showToast("Đã reset ví.");
+          safeRenderAll();
+        });
+
+        document.getElementById("btn-run-tests")?.addEventListener("click", () => {
+          const ok = openPosition(state.activePair, "long", 50, 5, true);
+          logBot(ok ? "Test Bot PASS: mở & kiểm tra vị thế thành công." : "Test Bot: thiếu số dư.");
+          safeRenderAll();
+        });
+
+        const canvas = document.getElementById("price-chart");
+        if (canvas) {
+          canvas.addEventListener("mousemove", (e) => {
+            const rect = canvas.getBoundingClientRect();
+            const candles = state.candles[state.activePair]?.[state.activeTf] || [];
+            if (!candles.length) return;
+            const ratio = (e.clientX - rect.left - 8) / Math.max(1, rect.width - 62);
+            state.hoverIndex = Math.floor(ratio * candles.length);
+            renderChart();
+          });
+          canvas.addEventListener("mouseleave", () => {
+            state.hoverIndex = null;
+            renderChart();
+          });
+        }
+
+        window.addEventListener("resize", () => {
+          restoreCleanLayout();
+          renderChart();
+        });
+      }
+
+      window.addEventListener("error", (event) => {
+        logBot(`Lỗi runtime: ${event.message || "unknown"}`);
+      });
+
+      window.addEventListener("unhandledrejection", (event) => {
+        logBot(`Promise lỗi: ${event.reason?.message || event.reason || "unknown"}`);
+      });
+
+      document.addEventListener("DOMContentLoaded", () => {
+        initMarkets();
+        loadSaved();
+        restoreCleanLayout();
+        bindEvents();
+        safeRenderAll();
+        syncLiveData();
+        setInterval(() => {
+          const clockEl = document.getElementById("live-clock");
+          if (clockEl) clockEl.textContent = new Date().toLocaleTimeString("vi-VN", { hour12: false });
+        }, 1000);
+        setInterval(syncLiveData, 5000);
+      });
+
+      window.addEventListener("load", () => {
+        restoreCleanLayout();
+        renderChart();
+      });
+    })();
+  </script>
+</body>
+</html>
