@@ -23,11 +23,9 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-
       - name: Install Capacitor & add Android platform
         run: |
+          cp index.html www/index.html
           npm install
           npx cap add android
           npx cap sync android
