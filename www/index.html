@@ -114,7 +114,6 @@
     <div class="workspace-grid flex-1 min-h-0 overflow-hidden">
       <!-- LEFT COLUMN: CHART -->
       <section class="flex flex-col min-h-0 h-full overflow-hidden">
-        <!-- Chart Box -->
         <div class="glass-card rounded-xl p-2 flex flex-col flex-1 min-h-[150px] relative">
           <div class="flex items-center justify-between text-[9px] font-bold text-gray-500 mb-1 px-1">
             <div class="flex items-center gap-2">
@@ -161,7 +160,14 @@
         <div class="glass-card rounded-xl p-2 shrink-0">
           <div class="flex items-center justify-between mb-1.5">
             <span class="text-[10px] font-extrabold text-pink-800">Đặt lệnh thủ công</span>
-            <span class="text-[9px] font-bold text-gray-500">Phí 0.05%</span>
+            <div class="flex items-center gap-1 bg-pink-50 p-0.5 rounded-md border border-pink-200 text-[8.5px]">
+              <button id="btn-role-taker" type="button" class="px-1.5 py-0.5 rounded font-extrabold bg-pink-600 text-white cursor-pointer transition">
+                Taker 0.05%
+              </button>
+              <button id="btn-role-maker" type="button" class="px-1.5 py-0.5 rounded font-bold text-pink-800 hover:bg-pink-100 cursor-pointer transition">
+                Maker 0.02%
+              </button>
+            </div>
           </div>
           <div class="grid grid-cols-2 gap-1.5 mb-1.5 text-[9px]">
             <label class="flex flex-col gap-0.5 font-bold text-gray-600">
@@ -170,8 +176,19 @@
             </label>
             <label class="flex flex-col gap-0.5 font-bold text-gray-600">
               Đòn bẩy (x)
-              <input id="order-leverage" type="number" value="10" min="1" max="100" step="1" class="px-1.5 py-1 rounded border border-pink-200 bg-white font-bold text-gray-900 tabular-nums" />
+              <input id="order-leverage" type="number" value="10" min="1" max="125" step="1" class="px-1.5 py-1 rounded border border-pink-200 bg-white font-bold text-gray-900 tabular-nums" />
             </label>
+          </div>
+          <!-- Live Merged Cost & Fee Preview -->
+          <div class="mb-1.5 px-2 py-1 rounded-lg bg-pink-50/85 border border-pink-200/70 text-[9px] tabular-nums space-y-0.5">
+            <div class="flex justify-between items-center">
+              <span class="text-gray-600 font-semibold">Chi phí (gồm phí):</span>
+              <span id="order-cost-preview" class="font-extrabold text-pink-700">502.50 USDT</span>
+            </div>
+            <div class="flex justify-between items-center">
+              <span class="text-gray-500">Phí mở ước tính:</span>
+              <span id="order-fee-preview" class="font-bold text-rose-600">2.50 USDT</span>
+            </div>
           </div>
           <div class="grid grid-cols-2 gap-1.5">
             <button id="btn-open-long" type="button" class="py-1.5 rounded-lg text-[10px] font-extrabold bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer shadow-sm">
@@ -201,8 +218,8 @@
       <div class="flex flex-wrap items-center justify-between gap-2 mb-1.5 shrink-0">
         <div class="flex items-center gap-3">
           <span class="text-xs font-extrabold text-pink-800">Vị thế đang mở (<span id="pos-count">0</span>)</span>
-          <span class="text-[10.5px] font-bold text-gray-600 tabular-nums">Ký quỹ: <span id="pos-margin-total" class="text-pink-700 font-extrabold">0.00</span></span>
-          <span class="text-[10.5px] font-bold text-gray-600 tabular-nums">Tổng PnL nổi: <span id="pos-unrealized-pnl" class="text-emerald-600 font-extrabold">+0.00</span></span>
+          <span class="text-[10.5px] font-bold text-gray-600 tabular-nums">Chi phí khóa: <span id="pos-margin-total" class="text-pink-700 font-extrabold">0.00</span></span>
+          <span class="text-[10.5px] font-bold text-gray-600 tabular-nums">Tổng Net PnL: <span id="pos-unrealized-pnl" class="text-emerald-600 font-extrabold">+0.00</span></span>
         </div>
         <div class="flex items-center gap-2">
           <span id="toast-msg" class="text-[10px] font-bold text-pink-600 truncate max-w-[260px]"></span>
@@ -216,10 +233,10 @@
           <thead class="sticky top-0 bg-pink-100/95 text-pink-900 font-extrabold border-b border-pink-200">
             <tr>
               <th class="py-1 px-2 text-left">Đóng</th>
-              <th class="py-1 px-2 text-left">Nguồn & PnL / ROE</th>
+              <th class="py-1 px-2 text-left">Nguồn & Net PnL / ROE</th>
               <th class="py-1 px-2 text-left">Cặp</th>
               <th class="py-1 px-2 text-left">Hướng</th>
-              <th class="py-1 px-2 text-right">Khối lượng</th>
+              <th class="py-1 px-2 text-right">Chi phí (gồm phí)</th>
               <th class="py-1 px-2 text-right">Vào</th>
               <th class="py-1 px-2 text-right">Giá hiện tại</th>
             </tr>
@@ -234,7 +251,10 @@
     (() => {
       const STORAGE_KEY = "okx_sim_v2_pink_state";
       const INITIAL_USDT = 10000;
-      const FEE_RATE = 0.0005;
+      const FEE_RATES = {
+        maker: 0.0002, // 0.02%
+        taker: 0.0005  // 0.05% (mặc định)
+      };
 
       const PAIRS = [
         { symbol: "BTC/USDT", base: "BTC", instId: "BTC-USDT-SWAP", fallbackInst: "BTC-USDT", basePrice: 96500, step: 140 },
@@ -256,6 +276,7 @@
       const state = {
         activePair: "BTC/USDT",
         activeTf: "15m",
+        orderRole: "taker",
         usdtBalance: INITIAL_USDT,
         dailyPnl: 0,
         botEnabled: false,
@@ -266,6 +287,33 @@
         botLogs: [],
         hoverIndex: null
       };
+
+      function getActiveFeeRate(role = state.orderRole) {
+        return FEE_RATES[role] ?? FEE_RATES.taker;
+      }
+
+      function updateOrderFeePreview() {
+        const margin = Math.max(0, Number(document.getElementById("order-margin")?.value) || 0);
+        const lev = Math.min(125, Math.max(1, Number(document.getElementById("order-leverage")?.value) || 1));
+        const openFee = margin * lev * getActiveFeeRate(state.orderRole);
+        const totalCost = margin + openFee;
+
+        const costEl = document.getElementById("order-cost-preview");
+        const feeEl = document.getElementById("order-fee-preview");
+        if (costEl) costEl.textContent = `${totalCost.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USDT`;
+        if (feeEl) feeEl.textContent = `${openFee.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USDT`;
+      }
+
+      function syncOrderRoleButtons() {
+        const takerBtn = document.getElementById("btn-role-taker");
+        const makerBtn = document.getElementById("btn-role-maker");
+        if (!takerBtn || !makerBtn) return;
+
+        const activeCls = "px-1.5 py-0.5 rounded font-extrabold bg-pink-600 text-white cursor-pointer transition";
+        const idleCls = "px-1.5 py-0.5 rounded font-bold text-pink-800 hover:bg-pink-100 cursor-pointer transition";
+        takerBtn.className = state.orderRole === "taker" ? activeCls : idleCls;
+        makerBtn.className = state.orderRole === "maker" ? activeCls : idleCls;
+      }
 
       function logBot(msg) {
         const time = new Date().toLocaleTimeString("vi-VN", { hour12: false });
@@ -438,28 +486,34 @@
         }
       }
 
-      function openPosition(symbol, side, margin, leverage, isBot = false) {
+      function openPosition(symbol, side, margin, leverage, isBot = false, role = state.orderRole) {
         const market = state.markets[symbol];
         if (!market || !market.price) return false;
         const safeMargin = Math.max(10, Number(margin) || 0);
-        const safeLev = Math.min(100, Math.max(1, Number(leverage) || 1));
-        const fee = safeMargin * safeLev * FEE_RATE;
-        if (state.usdtBalance < safeMargin + fee) {
-          if (!isBot) showToast("Không đủ số dư USDT (bao gồm phí).");
+        const safeLev = Math.min(125, Math.max(1, Number(leverage) || 1));
+        const feeRate = getActiveFeeRate(role);
+        const openFee = safeMargin * safeLev * feeRate;
+        const totalCost = safeMargin + openFee;
+
+        if (state.usdtBalance < totalCost) {
+          if (!isBot) showToast(`Không đủ số dư USDT (cần ${totalCost.toFixed(2)} gồm phí).`);
           return false;
         }
-        state.usdtBalance -= (safeMargin + fee);
+        state.usdtBalance -= totalCost;
         state.positions.push({
           id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
           symbol,
           side,
           margin: safeMargin,
+          openFee,
+          totalCost,
+          feeRole: role,
           leverage: safeLev,
           entryPrice: market.price,
           isBot
         });
         saveState();
-        showToast(`${isBot ? "BOT" : "Lệnh"} mở ${side.toUpperCase()} ${symbol}`);
+        showToast(`${isBot ? "BOT" : "Lệnh"} mở ${side.toUpperCase()} ${symbol} | Chi phí ${totalCost.toFixed(2)}`);
         return true;
       }
 
@@ -468,24 +522,29 @@
         const diffRatio = pos.side === "long"
           ? (curPrice - pos.entryPrice) / pos.entryPrice
           : (pos.entryPrice - curPrice) / pos.entryPrice;
-        const pnl = pos.margin * pos.leverage * diffRatio;
-        const roe = (pnl / Math.max(1, pos.margin)) * 100;
-        return { curPrice, pnl, roe };
+        const grossPnl = pos.margin * pos.leverage * diffRatio;
+        const openFee = Number(pos.openFee) || (pos.margin * pos.leverage * FEE_RATES.taker);
+        const estCloseFee = pos.margin * pos.leverage * FEE_RATES.taker;
+        const netPnl = grossPnl - openFee - estCloseFee;
+        const lockedCost = Number(pos.totalCost) || (pos.margin + openFee);
+        const roe = (netPnl / Math.max(1, lockedCost)) * 100;
+        return { curPrice, grossPnl, openFee, estCloseFee, lockedCost, pnl: netPnl, roe };
       }
 
       function closePosition(id, reason = "Đóng tay") {
         const idx = state.positions.findIndex((p) => p.id === id);
         if (idx === -1) return;
         const pos = state.positions[idx];
-        const { pnl } = calcPositionPnl(pos);
-        const fee = pos.margin * pos.leverage * FEE_RATE;
-        const returned = Math.max(0, pos.margin + pnl - fee);
+        const { grossPnl, openFee, estCloseFee } = calcPositionPnl(pos);
+        const closeFee = estCloseFee;
+        const returned = Math.max(0, pos.margin + grossPnl - closeFee);
+        const netRealized = grossPnl - openFee - closeFee;
         state.usdtBalance += returned;
-        state.dailyPnl += (pnl - fee);
+        state.dailyPnl += netRealized;
         state.positions.splice(idx, 1);
         saveState();
-        logBot(`${reason}: ${pos.side.toUpperCase()} ${pos.symbol} PnL ${pnl >= 0 ? "+" : ""}${pnl.toFixed(2)}`);
-        showToast(`Đã đóng ${pos.symbol} (${pnl >= 0 ? "+" : ""}${pnl.toFixed(2)} USDT)`);
+        logBot(`${reason}: ${pos.side.toUpperCase()} ${pos.symbol} Net PnL ${netRealized >= 0 ? "+" : ""}${netRealized.toFixed(2)}`);
+        showToast(`Đã đóng ${pos.symbol} (Net ${netRealized >= 0 ? "+" : ""}${netRealized.toFixed(2)} USDT)`);
         safeRenderAll();
       }
 
@@ -509,8 +568,8 @@
 
         const hasPairBot = state.positions.some((p) => p.isBot && p.symbol === state.activePair);
         if (!hasPairBot) {
-          const openedLong = openPosition(state.activePair, "long", margin, 10, true);
-          const openedShort = openPosition(state.activePair, "short", margin, 10, true);
+          const openedLong = openPosition(state.activePair, "long", margin, 10, true, "taker");
+          const openedShort = openPosition(state.activePair, "short", margin, 10, true, "taker");
           if (openedLong || openedShort) {
             logBot(`Mở cặp Hedge ${state.activePair} (${margin} USDT x10)`);
             state.botCooldown = 6;
@@ -600,8 +659,8 @@
 
         if (countEl) countEl.textContent = String(positions.length);
         if (marginEl) {
-          const totalMargin = positions.reduce((acc, p) => acc + (Number(p.margin) || 0), 0);
-          marginEl.textContent = formatPrice(totalMargin);
+          const totalLockedCost = positions.reduce((acc, p) => acc + calcPositionPnl(p).lockedCost, 0);
+          marginEl.textContent = formatPrice(totalLockedCost);
         }
         if (pnlEl) {
           const totalPnl = positions.reduce((acc, p) => acc + calcPositionPnl(p).pnl, 0);
@@ -616,7 +675,7 @@
         }
 
         tbody.innerHTML = state.positions.map((pos) => {
-          const { curPrice, pnl, roe } = calcPositionPnl(pos);
+          const { curPrice, openFee, lockedCost, pnl, roe } = calcPositionPnl(pos);
           const pnlColor = pnl >= 0 ? "text-emerald-600" : "text-rose-600";
           const sourceBadge = pos.isBot
             ? `<span class="inline-flex items-center gap-1.5 font-extrabold"><span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 text-[9.5px]">BOT</span><span class="${pnlColor}">${pnl >= 0 ? "+" : ""}${pnl.toFixed(2)} (${roe >= 0 ? "+" : ""}${roe.toFixed(1)}%)</span></span>`
@@ -632,7 +691,7 @@
               <td class="py-1 px-2 whitespace-nowrap">${sourceBadge}</td>
               <td class="py-1 px-2 font-bold text-gray-800">${pos.symbol}</td>
               <td class="py-1 px-2 font-extrabold ${pos.side === "long" ? "text-emerald-600" : "text-rose-600"}">${pos.side.toUpperCase()}</td>
-              <td class="py-1 px-2 text-right text-gray-700">${pos.margin.toFixed(0)} ×${pos.leverage}</td>
+              <td class="py-1 px-2 text-right text-gray-700" title="Phí mở: ${openFee.toFixed(2)} USDT">${lockedCost.toFixed(2)} ×${pos.leverage}</td>
               <td class="py-1 px-2 text-right text-gray-600">${formatPrice(pos.entryPrice)}</td>
               <td class="py-1 px-2 text-right font-bold text-gray-900">${formatPrice(curPrice)}</td>
             </tr>
@@ -808,7 +867,6 @@
         }
       }
 
-      // Luôn khôi phục cấu trúc lưới chuẩn khi khởi tạo để tránh trạng thái phá bố cục bị lưu hoặc kẹt
       function restoreCleanLayout() {
         const main = document.querySelector("main");
         if (!main) return;
@@ -847,7 +905,6 @@
           syncBotToggleButtons();
           logBot(state.botEnabled ? "Đã bật Hedge Bot." : "Đã tắt Hedge Bot.");
           if (state.botEnabled) {
-            // Chạy tick Bot bất đồng bộ trên frame kế tiếp để nút đổi màu ngay lập tức
             requestAnimationFrame(() => {
               runBotTick();
               renderPositions();
@@ -861,16 +918,31 @@
         document.getElementById("btn-open-long")?.addEventListener("click", () => {
           const margin = Number(document.getElementById("order-margin")?.value) || 100;
           const lev = Number(document.getElementById("order-leverage")?.value) || 10;
-          openPosition(state.activePair, "long", margin, lev, false);
+          openPosition(state.activePair, "long", margin, lev, false, state.orderRole);
           safeRenderAll();
         });
 
         document.getElementById("btn-open-short")?.addEventListener("click", () => {
           const margin = Number(document.getElementById("order-margin")?.value) || 100;
           const lev = Number(document.getElementById("order-leverage")?.value) || 10;
-          openPosition(state.activePair, "short", margin, lev, false);
+          openPosition(state.activePair, "short", margin, lev, false, state.orderRole);
           safeRenderAll();
         });
+
+        document.getElementById("btn-role-taker")?.addEventListener("click", () => {
+          state.orderRole = "taker";
+          syncOrderRoleButtons();
+          updateOrderFeePreview();
+        });
+
+        document.getElementById("btn-role-maker")?.addEventListener("click", () => {
+          state.orderRole = "maker";
+          syncOrderRoleButtons();
+          updateOrderFeePreview();
+        });
+
+        document.getElementById("order-margin")?.addEventListener("input", updateOrderFeePreview);
+        document.getElementById("order-leverage")?.addEventListener("input", updateOrderFeePreview);
 
         document.getElementById("positions-body")?.addEventListener("click", (e) => {
           const btn = e.target.closest("[data-close-id]");
@@ -896,7 +968,7 @@
         });
 
         document.getElementById("btn-run-tests")?.addEventListener("click", () => {
-          const ok = openPosition(state.activePair, "long", 50, 5, true);
+          const ok = openPosition(state.activePair, "long", 50, 5, true, "taker");
           logBot(ok ? "Test Bot PASS: mở & kiểm tra vị thế thành công." : "Test Bot: thiếu số dư.");
           safeRenderAll();
         });
@@ -936,6 +1008,8 @@
         loadSaved();
         restoreCleanLayout();
         bindEvents();
+        syncOrderRoleButtons();
+        updateOrderFeePreview();
         safeRenderAll();
         syncLiveData();
         setInterval(() => {
